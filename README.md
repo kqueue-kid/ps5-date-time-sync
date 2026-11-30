@@ -13,8 +13,8 @@ with no warranty whatsoever, not even the implied warranty of merchantability.
 Under no circumstances will kqueue-kid be responsible for any device malfunctions,
 issues, damage, bricking, or other adverse effects which may arise from the use
 of this software. If you do not agree to these terms, do not run this software on your
-device. By downloading this software, you agree to these terms and agree to hold harmless
-and indemnify, and release from all claims kqueue-kid.
+device. By downloading this software, you agree to hold kqueue-kid harmless, to indemnify
+queue-kid, and to release kqueue-kid from all claims.
 
 
 Use this software at your own risk. This project is not affiliated with or
