@@ -15,7 +15,8 @@ page.
 ## Features
 
 - Automatically retrieves the current date and time from public NTP servers.
-- Uses Cloudflare, `pool.ntp.org`, and Google Public NTP.
+- Uses Cloudflare, `pool.ntp.org`, and Google Public NTP, or the servers you
+  name in an `ntp.conf` (see [Choosing NTP servers](#choosing-ntp-servers)).
 - Tries Cloudflare's published numeric NTP addresses first, allowing clock
   recovery even when DNS is unavailable on the PS5.
 - Spreads retries across the addresses a hostname resolves to, and moves on
@@ -62,6 +63,33 @@ booting the console.
 The numeric Cloudflare fallbacks remove the initial dependency on DNS. If the
 router, firewall, or Internet provider blocks UDP port 123, synchronization
 will still fail.
+
+## Choosing NTP servers
+
+To use your own servers (a router or local time server, for example), put
+an `ntp.conf` in one of these places on the console:
+
+1. `/data/ps5-date-time-sync/ntp.conf`
+2. `/data/userland/etc/ntp.conf`
+
+The first of them that names at least one server is used, and its servers
+replace the built-in ones. Write it as for ntpd or chrony:
+
+```text
+# My router first, then the pool.
+server 192.168.1.1 iburst
+pool pool.ntp.org
+```
+
+Only `server` and `pool` lines (and OpenNTPD's `servers`) are read, in order,
+up to 8 of them; options around the host and every other directive are
+ignored, so an existing ntpd, chrony or OpenNTPD file works as it is. A host
+is a name or an IPv4 address (IPv6 is not supported). A `#` starts a comment.
+
+Your servers replace the built-in ones entirely: if none of them answers, the
+sync fails rather than falling back to the public servers. With no such file,
+or one that names no server, the built-in servers are used. The payload
+output says which file was used and why any line was skipped.
 
 ## Compatibility
 
@@ -177,9 +205,12 @@ Launch payload
 Initialize network
       |
       v
-Try numeric Cloudflare NTP addresses
+Read the servers from ntp.conf, if there is one
       |
-      +-- fall back to hostname-based providers if needed
+      v
+Try them in order (built in: numeric Cloudflare NTP addresses first)
+      |
+      +-- fall back to the next server if needed
       |   (retries go to a different address when one is available)
       |
       v

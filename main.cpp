@@ -13,7 +13,8 @@
  * and exits after reporting the result through the notification center.
  *
  * Modified in 2026 by kqueue-kid: after the system clock is set, the same
- * time is also given to the console's network clock.
+ * time is also given to the console's network clock; the servers can be
+ * chosen in an ntp.conf.
  */
 
 #include <arpa/inet.h>
@@ -99,6 +100,30 @@ const char* const kNtpServers[] = {
     "time.cloudflare.com",
     "pool.ntp.org",
     "time.google.com",
+};
+
+// The user can choose other servers in an ntp.conf. The first of these files
+// that names at least one server replaces kNtpServers; otherwise the list
+// above is used. Only `server <host>` and `pool <host>` lines are read (the
+// rest of such a line and every other directive are ignored), so a file
+// written for ntpd, chrony or OpenNTPD works as it is. The first path follows
+// the scene's habit of one folder per payload under /data; the second is the
+// shared etc of a userland installed under /data/userland.
+const char* const kConfigPaths[] = {
+    "/data/ps5-date-time-sync/ntp.conf",
+    "/data/userland/etc/ntp.conf",
+};
+constexpr size_t kMaxServers = 8;
+constexpr size_t kMaxHostnameLength = 253;
+constexpr size_t kMaxConfigLineLength = 512;
+constexpr size_t kMaxConfigLines = 1000;
+static_assert(sizeof(kNtpServers) / sizeof(kNtpServers[0]) <= kMaxServers,
+              "the built-in servers must fit in a ServerList");
+
+struct ServerList {
+  char names[kMaxServers][kMaxHostnameLength + 1];
+  const char* entries[kMaxServers];
+  size_t count;
 };
 
 enum class QueryResult {
@@ -610,7 +635,8 @@ bool synchronize_network_clock() {
   RtcTick system_tick = {};
   int result = get_system(&system_tick);
   if (result != 0) {
-    log_message("sceRtcGetCurrentTick failed: rc=0x%08x\n", result);
+    log_message("sceRtcGetCurrentTick failed: rc=0x%08x\n",
+                static_cast<unsigned int>(result));
     g_network_clock_status = "network clock: system clock could not be read";
     return false;
   }
@@ -618,7 +644,8 @@ bool synchronize_network_clock() {
   RtcTick network_tick = {};
   result = get_network(&network_tick);
   log_message("network clock before: rc=0x%08x tick=%llu (system tick=%llu)\n",
-              result, static_cast<unsigned long long>(network_tick.tick),
+              static_cast<unsigned int>(result),
+              static_cast<unsigned long long>(network_tick.tick),
               static_cast<unsigned long long>(system_tick.tick));
   if (result == 0 &&
       network_clock_delta_ok(system_tick.tick, network_tick.tick)) {
@@ -628,7 +655,8 @@ bool synchronize_network_clock() {
 
   result = set_network(&system_tick);
   if (result != 0) {
-    log_message("sceRtcSetCurrentNetworkTick failed: rc=0x%08x\n", result);
+    log_message("sceRtcSetCurrentNetworkTick failed: rc=0x%08x\n",
+                static_cast<unsigned int>(result));
     g_network_clock_status = "network clock: the console refused the change";
     return false;
   }
@@ -637,7 +665,8 @@ bool synchronize_network_clock() {
   RtcTick system_now = {};
   result = get_network(&verified);
   int system_result = get_system(&system_now);
-  log_message("network clock after: rc=0x%08x tick=%llu\n", result,
+  log_message("network clock after: rc=0x%08x tick=%llu\n",
+              static_cast<unsigned int>(result),
               static_cast<unsigned long long>(verified.tick));
   if (result != 0 || system_result != 0 ||
       !network_clock_delta_ok(system_now.tick, verified.tick)) {
@@ -684,6 +713,161 @@ bool query_server(const char* server_name, NtpSample* sample) {
   return false;
 }
 
+bool is_config_blank(char character) {
+  return character == ' ' || character == '\t' || character == '\r' ||
+         character == '\n';
+}
+
+bool is_hostname_character(char character) {
+  return (character >= 'a' && character <= 'z') ||
+         (character >= 'A' && character <= 'Z') ||
+         (character >= '0' && character <= '9') || character == '.' ||
+         character == '-' || character == '_';
+}
+
+// Returns the next whitespace-separated word at *cursor, ended in place, or
+// nullptr at the end of the line.
+char* next_config_word(char** cursor) {
+  char* start = *cursor;
+  while (*start && is_config_blank(*start)) {
+    ++start;
+  }
+  if (!*start) {
+    *cursor = start;
+    return nullptr;
+  }
+
+  char* end = start;
+  while (*end && !is_config_blank(*end)) {
+    ++end;
+  }
+  if (*end) {
+    *end = '\0';
+    ++end;
+  }
+  *cursor = end;
+  return start;
+}
+
+// Reads the `server` and `pool` lines of `path` into `list`. Returns false
+// when the file cannot be opened.
+bool read_config(const char* path, ServerList* list) {
+  FILE* file = fopen(path, "r");
+  if (!file) {
+    if (errno != ENOENT) {
+      log_message("%s could not be opened: errno=%d\n", path, errno);
+    }
+    return false;
+  }
+
+  list->count = 0;
+  char line[kMaxConfigLineLength] = {};
+  size_t line_number = 0;
+  bool in_long_line = false;
+  for (;;) {
+    if (line_number == kMaxConfigLines) {
+      log_message("%s: more than %zu lines; the rest are ignored\n", path,
+                  kMaxConfigLines);
+      break;
+    }
+    // Cleared first so that a newline found below is one fgets just read,
+    // even when the line holds a NUL byte and strlen would stop early.
+    memset(line, 0, sizeof(line));
+    if (!fgets(line, sizeof(line), file)) {
+      if (ferror(file)) {
+        log_message("%s: read error after line %zu\n", path, line_number);
+      }
+      break;
+    }
+    bool ends_line =
+        memchr(line, '\n', sizeof(line) - 1) != nullptr || feof(file);
+    if (in_long_line) {
+      // The rest of a line that did not fit in the buffer.
+      in_long_line = !ends_line;
+      continue;
+    }
+    ++line_number;
+    if (!ends_line) {
+      log_message("%s:%zu: line too long; ignored\n", path, line_number);
+      in_long_line = true;
+      continue;
+    }
+
+    char* comment = strchr(line, '#');
+    if (comment) {
+      *comment = '\0';
+    }
+    char* cursor = line;
+    if (line_number == 1 && memcmp(line, "\xEF\xBB\xBF", 3) == 0) {
+      // A UTF-8 byte order mark, as some Windows editors write.
+      cursor += 3;
+    }
+    // `servers` is OpenNTPD's name for a host whose every address is used.
+    char* keyword = next_config_word(&cursor);
+    if (!keyword || (strcmp(keyword, "server") != 0 &&
+                     strcmp(keyword, "pool") != 0 &&
+                     strcmp(keyword, "servers") != 0)) {
+      continue;
+    }
+
+    // Options such as ntpd's -4 may come before the host.
+    char* host = next_config_word(&cursor);
+    while (host && host[0] == '-') {
+      host = next_config_word(&cursor);
+    }
+    if (!host) {
+      log_message("%s:%zu: %s without a host; ignored\n", path, line_number,
+                  keyword);
+      continue;
+    }
+    size_t host_length = strlen(host);
+    bool valid = host_length <= kMaxHostnameLength;
+    for (size_t i = 0; valid && i < host_length; ++i) {
+      valid = is_hostname_character(host[i]);
+    }
+    if (!valid) {
+      log_message("%s:%zu: \"%.64s\" is not a host name or IPv4 address; "
+                  "ignored\n",
+                  path, line_number, host);
+      continue;
+    }
+    if (list->count == kMaxServers) {
+      log_message("%s:%zu: more than %zu servers; the rest are ignored\n",
+                  path, line_number, kMaxServers);
+      break;
+    }
+
+    memcpy(list->names[list->count], host, host_length + 1);
+    list->entries[list->count] = list->names[list->count];
+    ++list->count;
+  }
+
+  fclose(file);
+  return true;
+}
+
+// Fills `list` with the servers from the first ntp.conf that names any, or
+// else with the built-in servers.
+void choose_servers(ServerList* list) {
+  for (const char* path : kConfigPaths) {
+    if (!read_config(path, list)) {
+      continue;
+    }
+    if (list->count > 0) {
+      log_message("using %zu server(s) from %s\n", list->count, path);
+      return;
+    }
+    log_message("%s names no server; ignored\n", path);
+  }
+
+  list->count = 0;
+  for (const char* server_name : kNtpServers) {
+    list->entries[list->count] = server_name;
+    ++list->count;
+  }
+  log_message("using the built-in servers\n");
+}
+
 SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
                                    bool* network_clock_set) {
   log_message("PS5 time & date sync v%s by Deckerr97\n", kVersion);
@@ -693,10 +877,13 @@ SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
     return SyncResult::kNetworkError;
   }
 
+  ServerList servers = {};
+  choose_servers(&servers);
+
   NtpSample sample = {};
   bool received_time = false;
-  for (const char* server_name : kNtpServers) {
-    if (query_server(server_name, &sample)) {
+  for (size_t i = 0; i < servers.count; ++i) {
+    if (query_server(servers.entries[i], &sample)) {
       received_time = true;
       break;
     }
