@@ -138,7 +138,10 @@ enum class QueryResult {
 enum class SyncResult {
   kSynchronized,
   kNetworkError,
+  // At least one server was asked, and none gave a valid answer.
   kNoResponse,
+  // No server name gave an address, so none was asked.
+  kNoServerFound,
   kClockError,
 };
 
@@ -179,7 +182,10 @@ void notify_user(SyncResult result, const char* time_text) {
       status = "Time sync failed: network unavailable";
       break;
     case SyncResult::kNoResponse:
-      status = "Time sync failed: no NTP server answered (UDP 123 blocked?)";
+      status = "Time sync failed: no NTP server answered";
+      break;
+    case SyncResult::kNoServerFound:
+      status = "Time sync failed: no NTP server name could be resolved";
       break;
     case SyncResult::kClockError:
       status = "Time sync failed: the clock could not be set";
@@ -327,8 +333,16 @@ size_t resolve_server(const char* hostname, struct sockaddr_in* addresses,
       continue;
     }
 
-    memcpy(&addresses[count], current->ai_addr, sizeof(struct sockaddr_in));
-    addresses[count].sin_port = htons(kNtpPort);
+    struct sockaddr_in candidate = {};
+    memcpy(&candidate, current->ai_addr, sizeof(struct sockaddr_in));
+    if (candidate.sin_addr.s_addr == htonl(INADDR_ANY)) {
+      // The SDK's getaddrinfo can report success with 0.0.0.0 when the
+      // lookup failed; asking it would only wait out the timeout.
+      log_message("DNS lookup for %s gave 0.0.0.0; ignored\n", hostname);
+      continue;
+    }
+    candidate.sin_port = htons(kNtpPort);
+    addresses[count] = candidate;
     ++count;
   }
 
@@ -680,13 +694,15 @@ bool synchronize_network_clock() {
   return true;
 }
 
-bool query_server(const char* server_name, NtpSample* sample) {
+// Sets *resolved when the name gave at least one address to ask.
+bool query_server(const char* server_name, NtpSample* sample, bool* resolved) {
   struct sockaddr_in addresses[kMaxAddressesPerServer] = {};
   size_t address_count =
       resolve_server(server_name, addresses, kMaxAddressesPerServer);
   if (address_count == 0) {
     return false;
   }
+  *resolved = true;
 
   for (int attempt = 0; attempt < kAttemptsPerServer; ++attempt) {
     // Spread the attempts over every address the name resolved to, so one
@@ -891,8 +907,9 @@ SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
 
   NtpSample sample = {};
   bool received_time = false;
+  bool any_resolved = false;
   for (size_t i = 0; i < servers.count; ++i) {
-    if (query_server(servers.entries[i], &sample)) {
+    if (query_server(servers.entries[i], &sample, &any_resolved)) {
       received_time = true;
       break;
     }
@@ -900,7 +917,9 @@ SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
 
   if (!received_time) {
     log_message("no valid NTP response was received\n");
-    return SyncResult::kNoResponse;
+    // Nothing was ever asked when no name gave an address.
+    return any_resolved ? SyncResult::kNoResponse
+                        : SyncResult::kNoServerFound;
   }
 
   struct timeval applied = {};

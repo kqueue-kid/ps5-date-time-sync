@@ -66,22 +66,34 @@ will still fail.
 
 ## Choosing NTP servers
 
-To use your own servers (a router or local time server, for example), put
-an `ntp.conf` in one of these places on the console:
+By default the payload uses the servers listed under [Features](#features).
+To use your own (your router, a local time server, or a pool you prefer),
+give it a small text file named `ntp.conf`:
+
+1. On your computer, make a plain text file named `ntp.conf` with one line
+   per server, for example:
+
+   ```text
+   # My router first, then the pool.
+   server 192.168.1.1
+   pool pool.ntp.org
+   ```
+
+2. Copy it to the console as `/data/ps5-date-time-sync/ntp.conf`, creating
+   the `ps5-date-time-sync` folder if it is not there. Any FTP server payload
+   or file manager that can write to `/data` will do.
+3. Run the payload. From then on it asks only the servers in the file.
+
+To go back to the built-in servers, delete the file.
+
+The payload looks in two places, and uses the first file that names at
+least one server:
 
 1. `/data/ps5-date-time-sync/ntp.conf`
-2. `/data/jb/etc/ntp.conf`
+2. `/data/jb/etc/ntp.conf` (for a Unix-like userland installed under
+   `/data/jb`)
 
-The first of them that names at least one server is used, and its servers
-replace the built-in ones. Write it as for ntpd or chrony:
-
-```text
-# My router first, then the pool.
-server 192.168.1.1 iburst
-pool pool.ntp.org
-```
-
-Only `server` and `pool` lines (and OpenNTPD's `servers`) are read, in order,
+The format is ntpd's and chrony's. Only `server` and `pool` lines (and OpenNTPD's `servers`) are read, in order,
 up to 8 of them; options around the host and every other directive are
 ignored, so an existing ntpd, chrony or OpenNTPD file works as it is. A host
 is a name or an IPv4 address (IPv6 is not supported); ntpd's reference-clock
@@ -142,7 +154,8 @@ The on-screen notification shows the outcome:
 | Notification | Meaning |
 | --- | --- |
 | Time synced: *date/time* UTC | The clock was set and verified. The time is shown in UTC; the PS5 still displays it in your configured timezone. |
-| Time sync failed: no NTP server answered | No server replied. Check the Internet connection and that UDP port 123 is not blocked. |
+| Time sync failed: no NTP server answered | At least one server was asked, but none gave a valid reply. Check the Internet connection, the servers in your `ntp.conf` if you have one, and that UDP port 123 is not blocked. |
+| Time sync failed: no NTP server name could be resolved | No server name gave an address, so none was asked. Check DNS, and the names in your `ntp.conf` if you have one. |
 | Time sync failed: network unavailable | The payload could not initialize networking. |
 | Time sync failed: the clock could not be set | The loader's environment does not permit changing the system clock. |
 
