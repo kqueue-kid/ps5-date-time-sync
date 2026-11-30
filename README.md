@@ -23,7 +23,7 @@ endorsed by Sony Interactive Entertainment.
 ## Download
 
 Download the latest precompiled `ps5-date-time-sync.elf` from the
-Releases page.
+[Releases](../../releases/latest) page.
 
 ## Features
 
