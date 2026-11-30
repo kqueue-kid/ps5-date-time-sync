@@ -9,8 +9,7 @@ battery where the clock resets after the PS5 is completely powered off.
 ## Download
 
 Download the latest precompiled `ps5-date-time-sync.elf` from the
-[Releases](https://github.com/kerrdec97/ps5-date-time-sync/releases/latest)
-page.
+Releases page.
 
 ## Features
 
