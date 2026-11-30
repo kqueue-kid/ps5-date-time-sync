@@ -55,7 +55,9 @@ void arc4random_buf(void*, size_t);
 
 namespace {
 
-constexpr const char* kVersion = "1.1.0";
+// kqueue-kid's build on top of Deckerr97's v1.1.0 ("-kk.N" marks it).
+constexpr const char* kVersion = "1.1.0-kk.1";
+constexpr const char* kCredit = "by Deckerr97, mod by kqueue-kid";
 
 constexpr uint16_t kNtpPort = 123;
 constexpr size_t kNtpPacketSize = 48;
@@ -195,12 +197,12 @@ void notify_user(SyncResult result, const char* time_text) {
   NotifyRequest request = {};
   if (result == SyncResult::kSynchronized && time_text && time_text[0]) {
     snprintf(request.message, sizeof(request.message),
-             "%s: %s\n%s\nPS5 time & date sync v%s by Deckerr97", status,
-             time_text, g_network_clock_status, kVersion);
+             "%s: %s\n%s\nPS5 time & date sync v%s %s", status, time_text,
+             g_network_clock_status, kVersion, kCredit);
   } else {
     snprintf(request.message, sizeof(request.message),
-             "%s\n%s\nPS5 time & date sync v%s by Deckerr97", status,
-             g_network_clock_status, kVersion);
+             "%s\n%s\nPS5 time & date sync v%s %s", status,
+             g_network_clock_status, kVersion, kCredit);
   }
   int rc = sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
   log_message("[notification] rc=%d: %s\n", rc, request.message);
@@ -895,7 +897,7 @@ void choose_servers(ServerList* list) {
 
 SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
                                    bool* network_clock_set) {
-  log_message("PS5 time & date sync v%s by Deckerr97\n", kVersion);
+  log_message("PS5 time & date sync v%s %s\n", kVersion, kCredit);
 
   NetworkSession network;
   if (!network.initialize()) {

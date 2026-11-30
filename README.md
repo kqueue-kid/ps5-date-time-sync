@@ -36,7 +36,7 @@ page.
 
   > Time synced: 2026-10-10 14:02:33 UTC<br>
   > network clock: set to the system clock<br>
-  > PS5 time & date sync v1.1.0 by Deckerr97
+  > PS5 time & date sync v1.1.0-kk.1 by Deckerr97, mod by kqueue-kid
 
 - Exits automatically after synchronization.
 - Does not install an application or modify files on the console.
