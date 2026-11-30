@@ -70,7 +70,7 @@ To use your own servers (a router or local time server, for example), put
 an `ntp.conf` in one of these places on the console:
 
 1. `/data/ps5-date-time-sync/ntp.conf`
-2. `/data/userland/etc/ntp.conf`
+2. `/data/jb/etc/ntp.conf`
 
 The first of them that names at least one server is used, and its servers
 replace the built-in ones. Write it as for ntpd or chrony:
@@ -84,7 +84,8 @@ pool pool.ntp.org
 Only `server` and `pool` lines (and OpenNTPD's `servers`) are read, in order,
 up to 8 of them; options around the host and every other directive are
 ignored, so an existing ntpd, chrony or OpenNTPD file works as it is. A host
-is a name or an IPv4 address (IPv6 is not supported). A `#` starts a comment.
+is a name or an IPv4 address (IPv6 is not supported); ntpd's reference-clock
+addresses (`127.127.x.x`) are skipped. A `#` starts a comment.
 
 Your servers replace the built-in ones entirely: if none of them answers, the
 sync fails rather than falling back to the public servers. With no such file,

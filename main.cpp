@@ -22,6 +22,7 @@
 #include <errno.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -108,10 +109,10 @@ const char* const kNtpServers[] = {
 // rest of such a line and every other directive are ignored), so a file
 // written for ntpd, chrony or OpenNTPD works as it is. The first path follows
 // the scene's habit of one folder per payload under /data; the second is the
-// shared etc of a userland installed under /data/userland.
+// etc of a Unix-like userland rooted at /data/jb.
 const char* const kConfigPaths[] = {
     "/data/ps5-date-time-sync/ntp.conf",
-    "/data/userland/etc/ntp.conf",
+    "/data/jb/etc/ntp.conf",
 };
 constexpr size_t kMaxServers = 8;
 constexpr size_t kMaxHostnameLength = 253;
@@ -149,7 +150,8 @@ struct NtpSample {
   int64_t received_monotonic_microseconds;
 };
 
-void log_message(const char* format, ...) {
+__attribute__((format(printf, 1, 2))) void log_message(const char* format,
+                                                       ...) {
   char line[768] = {};
   va_list arguments;
   va_start(arguments, format);
@@ -831,6 +833,13 @@ bool read_config(const char* path, ServerList* list) {
                   path, line_number, host);
       continue;
     }
+    if (strncmp(host, "127.127.", 8) == 0) {
+      // ntpd's reference-clock drivers (127.127.1.0 is the local clock):
+      // not a server that can be asked.
+      log_message("%s:%zu: %s is an ntpd reference clock; ignored\n", path,
+                  line_number, host);
+      continue;
+    }
     if (list->count == kMaxServers) {
       log_message("%s:%zu: more than %zu servers; the rest are ignored\n",
                   path, line_number, kMaxServers);
@@ -917,6 +926,11 @@ SyncResult synchronize_system_time(char* time_text, size_t time_text_size,
 }  // namespace
 
 int main() {
+  // The output goes to whatever the loader handed over; if its reader has
+  // gone, a write must fail rather than end the program before the clock
+  // is set.
+  signal(SIGPIPE, SIG_IGN);
+
   char time_text[64] = {};
   bool network_clock_set = false;
   SyncResult result = synchronize_system_time(time_text, sizeof(time_text),
