@@ -84,17 +84,19 @@ give it a small text file named `ntp.conf`:
    or file manager that can write to `/data` will do.
 3. Run the payload. From then on it asks only the servers in the file.
 
-To go back to the built-in servers, delete the file.
-
-The payload looks in two places, and uses the first file that names at
-least one server:
+The payload looks for `ntp.conf` in two places, in this order:
 
 1. `/data/ps5-date-time-sync/ntp.conf`
 2. `/data/jb/etc/ntp.conf` (for a Unix-like userland installed under
    `/data/jb`)
 
-The format is ntpd's and chrony's. Only `server` and `pool` lines (and OpenNTPD's `servers`) are read, in order,
-up to 8 of them; options around the host and every other directive are
+If both exist, the first one wins and the second is not read, even when
+they name different servers. The second is used only when the first is
+missing or names no server. To go back to the built-in servers, delete
+every `ntp.conf` you made (or leave none that names a server).
+
+The format is ntpd's and chrony's. Only `server` and `pool` lines (and
+OpenNTPD's `servers`) are read, in order, up to 8 of them; options around the host and every other directive are
 ignored, so an existing ntpd, chrony or OpenNTPD file works as it is. A host
 is a name or an IPv4 address (IPv6 is not supported); ntpd's reference-clock
 addresses (`127.127.x.x`) are skipped. A `#` starts a comment.
