@@ -1,10 +1,24 @@
-# PS5 Time & Date Sync by Deckerr97
+# PS5 Time & Date Sync by Deckerr97 (modified by kqueue-kid)
 
 A lightweight, standalone PS5 payload that restores the console's system date
 and time using public NTP servers.
 
 It is intended for consoles with a depleted, disconnected, or faulty CMOS/RTC
 battery where the clock resets after the PS5 is completely powered off.
+
+## DISCLAIMER
+
+This software has only been tested by kqueue-kid on 12.70. This software is provided
+with no warranty whatsoever, not even the implied warranty of merchantability.
+Under no circumstances will kqueue-kid be responsible for any device malfunctions,
+issues, damage, bricking, or other adverse effects which may arise from the use
+of this software. If you do not agree to these terms, do not run this software on your
+device. By downloading this software, you agree to these terms and agree to hold harmless
+and indemnify, and release from all claims kqueue-kid.
+
+
+Use this software at your own risk. This project is not affiliated with or
+endorsed by Sony Interactive Entertainment.
 
 ## Download
 
@@ -260,11 +274,7 @@ the [NTP Pool Project](https://www.ntppool.org/), and
 This project is licensed under the
 [GNU General Public License v3.0 or later](LICENSE).
 
-## Disclaimer
-
-Use this software at your own risk. This project is not affiliated with or
-endorsed by Sony Interactive Entertainment.
 
 ---
 
-Created by **Deckerr97**. Network clock support by **kqueue-kid**.
+Created by **Deckerr97**. Network clock support & further modifications by **kqueue-kid**.
